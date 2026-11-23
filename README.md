@@ -1,1 +1,301 @@
-# NOC Monitor v1.0.2\n\nNOC Monitor là phần mềm giám sát tập trung viết bằng Python. NOC Server chạy dashboard/API trên cổng 6969, thu thập dữ liệu bằng Agent, SNMP, ICMP, TCP và HTTP.\n\n## 1. Mô hình triển khai\n\n~~~text\nMáy quản trị -> http://IP-NOC-SERVER:6969\nNOC Server -> Dashboard/API, SQLite, Agent Push, SNMP/Ping/TCP/HTTP\nMáy được giám sát -> NOC Agent -> NOC Server\n~~~\n\nCó hai thành phần cài riêng:\n\n- NOC Server: chạy dashboard trên Windows hoặc Ubuntu.\n- NOC Agent: cài trên từng máy Windows/Linux cần lấy CPU, RAM, disk, network và thông tin hệ điều hành.\n\nAgent chỉ tạo kết nối đi tới NOC Server, không mở cổng inbound.\n\n## 2. Chuẩn bị\n\nNOC Server cần Windows Server/Windows 11 64-bit hoặc Ubuntu 22.04+, Git và Internet trong lúc cài packages.\n\n- Windows Server: Python 3.13 x64 và Python Launcher py.exe.\n- Ubuntu Server: Python 3.10+, python3-venv và quyền sudo.\n- Agent Windows: Python 3.10+.\n- Agent Ubuntu: Python 3.10+ và systemd.\n- Agent phải kết nối được tới NOC Server bằng TCP 6969 hoặc cổng HTTPS.\n\n## 3. Clone source\n\nMở PowerShell trên Windows hoặc Terminal trên Ubuntu:\n\n~~~bash\ngit clone https://github.com/thanhhuyit3020/noc-monitor.git\ncd noc-monitor\ngit status\n~~~\n\nBạn phải thấy các thư mục LinuxSetup, WindowSetup, agent và noc.\n\n## 4. Cài NOC Server trên Windows\n\nMở PowerShell bằng Administrator, đi tới thư mục source:\n\n~~~powershell\ncd E:\Codex\Monitor\n~~~\n\nNếu clone ở vị trí khác, thay đường dẫn trên bằng đường dẫn thật.\n\nChạy bộ cài:\n\n~~~powershell\npowershell.exe -ExecutionPolicy Bypass -File .\WindowSetup\Server\setup.ps1\n~~~\n\nBộ cài kiểm tra Python 3.13, tạo .venv, cài packages, hỏi tạo Global Admin, tạo Scheduled Task NOC Monitor và chạy server trên 127.0.0.1:6969. Global Admin là tài khoản đăng nhập dashboard, không phải tài khoản Windows.\n\nNếu Agent hoặc máy quản trị ở máy khác, chạy lại với LAN access:\n\n~~~powershell\npowershell.exe -ExecutionPolicy Bypass -File .\WindowSetup\Server\setup.ps1 -LanAccess\n~~~\n\nMở firewall cho subnet nội bộ:\n\n~~~powershell\nNew-NetFirewallRule -DisplayName "NOC Monitor LAN" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 6969 -RemoteAddress LocalSubnet -Profile Domain,Private\n~~~\n\nLấy IP bằng ipconfig, sau đó mở http://IP-NOC-SERVER:6969/login.\n\nKiểm tra:\n\n~~~powershell\nGet-ScheduledTask -TaskName "NOC Monitor"\nStart-ScheduledTask -TaskName "NOC Monitor"\nTest-NetConnection 127.0.0.1 -Port 6969\nInvoke-WebRequest http://127.0.0.1:6969/api/health\n~~~\n\nLog nằm tại data\noc-server.out.log và data\noc-server.err.log.\n\n## 5. Cài NOC Server trên Ubuntu\n\nClone source:\n\n~~~bash\ngit clone https://github.com/thanhhuyit3020/noc-monitor.git\ncd noc-monitor\n~~~\n\nChỉ cho localhost truy cập:\n\n~~~bash\nsudo bash ./LinuxSetup/Server/install_linux.sh\n~~~\n\nCho Agent và máy quản trị trong LAN truy cập:\n\n~~~bash\nsudo bash ./LinuxSetup/Server/install_linux.sh --lan-access\n~~~\n\nBộ cài cài ứng dụng vào /opt/noc-monitor, tạo service account nocmonitor, virtualenv, Global Admin và systemd service noc-monitor.\n\nKiểm tra:\n\n~~~bash\nhostname -I\nsudo systemctl status noc-monitor --no-pager\nsudo systemctl is-enabled noc-monitor\nsudo ss -ltnp | grep ':6969'\ncurl http://127.0.0.1:6969/api/health\nsudo journalctl -u noc-monitor -n 100 --no-pager\n~~~\n\nMở dashboard tại http://IP-NOC-SERVER:6969/login. Nếu UFW đang bật, chỉ cho subnet tin cậy:\n\n~~~bash\nsudo ufw allow from 192.168.1.0/24 to any port 6969 proto tcp\nsudo ufw status\n~~~\n\nThay 192.168.1.0/24 bằng subnet thật. Các file chính là /opt/noc-monitor, /opt/noc-monitor/data, /etc/noc-monitor.env và /etc/systemd/system/noc-monitor.service.\n\n## 6. Tạo host Agent trên dashboard\n\n1. Đăng nhập dashboard.\n2. Vào Configuration hoặc Add host.\n3. Chọn Remote agent và chế độ Push.\n4. Đặt tên host, chọn sensor rồi lưu.\n5. Sao chép Agent token.\n\nPush URL khi Agent nằm trên máy khác:\n\n~~~text\nhttp://192.168.1.10:6969/api/agent/push\n~~~\n\nKhông dùng 127.0.0.1 cho Agent từ xa.\n\n## 7. Cài Agent trên Ubuntu/Linux\n\n### Từ source\n\n~~~bash\ngit clone https://github.com/thanhhuyit3020/noc-monitor.git\ncd noc-monitor\nsudo bash ./LinuxSetup/Agent/install_linux.sh\n~~~\n\n### Từ ZIP Agent\n\nTải noc-monitor-agent-1.0.2.zip từ GitHub Releases, giải nén rồi chạy:\n\n~~~bash\nsudo bash ./install_linux.sh \\n  --push-url http://192.168.1.10:6969/api/agent/push \\n  --token YOUR_AGENT_TOKEN \\n  --interval 15\n~~~\n\nAgent được cài vào /opt/noc-agent và chạy bằng service noc-agent.\n\n~~~bash\nsudo systemctl status noc-agent --no-pager\nsudo systemctl is-enabled noc-agent\nsudo journalctl -u noc-agent -n 100 --no-pager\n~~~\n\n## 8. Cài Agent trên Windows\n\n1. Tải noc-monitor-agent-1.0.2.zip từ GitHub Releases.\n2. Giải nén, ví dụ vào C:\NOC-Agent.\n3. Cài Python 3.10+ cho all users.\n4. Mở PowerShell Administrator và chạy:\n\n~~~powershell\ncd C:\NOC-Agent\npowershell.exe -ExecutionPolicy Bypass -File .\install_windows.ps1\n~~~\n\nNhập Push URL và Agent token. Installer tạo C:\ProgramData\NOC-Agent, virtualenv, gửi snapshot kiểm tra và tạo Scheduled Task NOC Monitor Agent.\n\n~~~powershell\nGet-ScheduledTask -TaskName "NOC Monitor Agent"\nStart-ScheduledTask -TaskName "NOC Monitor Agent"\nTest-NetConnection 192.168.1.10 -Port 6969\n~~~\n\n## 9. Giám sát không cần Agent\n\n- Ping/ICMP: online/offline, latency, jitter, packet loss.\n- TCP: kiểm tra port dịch vụ.\n- HTTP/HTTPS: status code, nội dung phản hồi, TLS.\n- SNMP: CPU, RAM, storage, interface traffic và OID sensor.\n\nVới CPU theo core, Windows Services, Event Log hoặc process, nên dùng Agent.\n\n## 10. Database và cổng\n\n- Database: SQLite.\n- Windows: data\noc.db.\n- Ubuntu Server: /opt/noc-monitor/data/noc.db.\n- NOC Server: TCP 6969.\n- Agent: không cần mở inbound port.\n\nKhông đưa cổng 6969 trực tiếp ra Internet. Dùng VPN hoặc HTTPS reverse proxy khi truy cập từ mạng không tin cậy.\n\n## 11. Cập nhật\n\n~~~bash\ncd noc-monitor\ngit fetch --tags origin\ngit pull --ff-only origin main\n~~~\n\nUbuntu:\n\n~~~bash\nsudo bash ./LinuxSetup/Server/install_linux.sh --lan-access\n~~~\n\nWindows PowerShell Administrator:\n\n~~~powershell\npowershell.exe -ExecutionPolicy Bypass -File .\WindowSetup\Server\setup.ps1 -LanAccess\n~~~\n\n+\n\n### Quy trình chi tiết trên Windows\n\n1. Mở PowerShell bằng Administrator.\n2. Sao lưu database:\n\n~~~powershell\ncd E:\Codex\Monitor\nNew-Item -ItemType Directory -Force .\backup | Out-Null\nCopy-Item .\data\noc.db .\backup\noc.db-$(Get-Date -Format yyyyMMdd-HHmmss)\n~~~\n\n3. Dừng Scheduled Task:\n\n~~~powershell\nStop-ScheduledTask -TaskName "NOC Monitor" -ErrorAction SilentlyContinue\n~~~\n\n4. Lấy source mới:\n\n~~~powershell\ngit fetch --tags origin\ngit status\ngit pull --ff-only origin main\n~~~\n\nNếu git status có thay đổi local, hãy sao lưu hoặc commit trước. Không dùng git reset --hard nếu chưa chắc chắn.\n\n5. Chạy lại installer. Dùng LanAccess nếu server phục vụ Agent trong LAN:\n\n~~~powershell\npowershell.exe -ExecutionPolicy Bypass -File .\WindowSetup\Server\setup.ps1 -LanAccess\n~~~\n\nNếu chỉ dùng localhost, bỏ -LanAccess. Installer cập nhật virtualenv, packages, Scheduled Task và khởi động lại server. Global Admin và database được giữ lại.\n\n6. Kiểm tra:\n\n~~~powershell\nGet-ScheduledTask -TaskName "NOC Monitor"\nTest-NetConnection 127.0.0.1 -Port 6969\nInvoke-WebRequest http://127.0.0.1:6969/api/health\nGet-Content .\data\noc-server.err.log -Tail 50\n~~~\n\n### Quy trình chi tiết trên Ubuntu/Linux\n\n1. Sao lưu database và file môi trường:\n\n~~~bash\nsudo mkdir -p /var/backups/noc-monitor\nsudo cp /opt/noc-monitor/data/noc.db /var/backups/noc-monitor/noc.db.$(date +%Y%m%d-%H%M%S)\nsudo cp /etc/noc-monitor.env /var/backups/noc-monitor/noc-monitor.env.$(date +%Y%m%d-%H%M%S)\n~~~\n\n2. Dừng service:\n\n~~~bash\nsudo systemctl stop noc-monitor\n~~~\n\n3. Vào thư mục source đã clone rồi lấy phiên bản mới:\n\n~~~bash\ncd /duong-dan/noc-monitor\ngit fetch --tags origin\ngit status\ngit pull --ff-only origin main\n~~~\n\nNếu git status có thay đổi local, hãy sao lưu hoặc commit trước. Không dùng git reset --hard nếu chưa chắc chắn.\n\n4. Chạy lại installer:\n\n~~~bash\nsudo bash ./LinuxSetup/Server/install_linux.sh --lan-access\n~~~\n\nNếu chỉ dùng localhost, bỏ --lan-access. Installer cập nhật source vào /opt/noc-monitor, virtualenv, packages và systemd unit rồi khởi động service. Database và Global Admin được giữ lại.\n\n5. Kiểm tra:\n\n~~~bash\nsudo systemctl status noc-monitor --no-pager\nsudo systemctl is-enabled noc-monitor\nsudo ss -ltnp | grep ':6969'\ncurl http://127.0.0.1:6969/api/health\nsudo journalctl -u noc-monitor -n 100 --no-pager\n~~~\n\n### Cập nhật Agent trên hai hệ điều hành\n\n- Windows: tải ZIP Agent phiên bản mới, giải nén vào thư mục mới, chạy PowerShell Administrator với install_windows.ps1, nhập lại Push URL và token, rồi kiểm tra task NOC Monitor Agent.\n- Ubuntu/Linux: tải ZIP Agent phiên bản mới, giải nén, chạy install_linux.sh với Push URL, token hiện tại và interval, rồi kiểm tra service noc-agent.\n- Không đổi Agent token nếu host cũ vẫn được sử dụng.\n- Agent không cần mở inbound port; chỉ cần kết nối outbound tới NOC Server.\n\n\n## 12. Lỗi thường gặp\n\nDashboard Ubuntu:\n\n~~~bash\nsudo systemctl status noc-monitor\nsudo journalctl -u noc-monitor -n 100 --no-pager\nsudo ss -ltnp | grep ':6969'\n~~~\n\nDashboard Windows:\n\n~~~powershell\nGet-ScheduledTask -TaskName "NOC Monitor"\nGet-Content .\data\noc-server.err.log -Tail 100\nTest-NetConnection 127.0.0.1 -Port 6969\n~~~\n\nNếu Agent DOWN, kiểm tra Push URL dùng IP NOC Server, firewall TCP 6969, token đúng host và LAN access đã bật.\n\nNếu Linux báo lỗi set: pipefail hoặc invalid option name, chuẩn hóa line ending:\n\n~~~bash\nsed -i 's/\r$//' LinuxSetup/Server/install_linux.sh LinuxSetup/Agent/install_linux.sh\n~~~\n\n## 13. Kiểm tra mã nguồn\n\n~~~bash\npython -m pytest tests/ -v\ncurl http://127.0.0.1:6969/api/health\n~~~\n
+# NOC Monitor V1.0.2
+
+> **Mô tả GitHub:** NOC Monitor V1.0.2: Nền tảng NOC giám sát máy chủ và thiết bị mạng qua Agent, SNMP, ICMP, TCP, HTTP; dashboard thời gian thực và cảnh báo đa kênh trên Windows Server hoặc Ubuntu.
+
+NOC Monitor là phần mềm giám sát tập trung gọn nhẹ theo mô hình Zabbix/PRTG. Máy chủ NOC thu thập số liệu, lưu lịch sử trong SQLite và hiển thị trạng thái hệ thống trên dashboard web. Có thể giám sát máy chủ Windows/Linux và thiết bị mạng mà không cần cài agent, hoặc cài agent nhẹ để lấy thêm chỉ số chuyên sâu.
+
+## Tính năng
+
+- **Dashboard thời gian thực:** Wallboard, trạng thái host, lịch sử biểu đồ, chi tiết tài nguyên và giao diện tối ưu cho màn hình NOC.
+- **Giám sát máy NOC:** CPU tổng/theo core, RAM, swap, dung lượng ổ đĩa, disk I/O và IOPS, trạng thái up/down và lưu lượng từng card mạng, TCP connections, tiến trình, Windows Services, Windows Event Log, uptime và reboot.
+- **SNMP agentless:** SNMP v1/v2c bằng client BER Python tích hợp; SNMPv3 qua PySNMP. Hỗ trợ IF-MIB/HOST-RESOURCES-MIB và profile cho Windows, Linux, Cisco, MikroTik, Fortinet, Huawei, HPE Aruba.
+- **Agent từ xa:** mã runtime trong `agent/`, bộ cài Windows trong `WindowSetup/Agent/` và bộ cài Linux trong `LinuxSetup/Agent/`; hỗ trợ Push và Pull, thu thập chỉ số hệ điều hành bằng token.
+- **Active probes:** ICMP ping (latency, jitter, packet loss), TCP port, HTTP/HTTPS status và nội dung phản hồi, hạn chứng chỉ TLS.
+- **Cảnh báo và sự cố:** Ngưỡng Warning/Critical, số lần vượt ngưỡng liên tiếp, incident theo từng tài nguyên, acknowledge, resolve và maintenance mode. Có thể tạo rule `net.if_up == 0` để cảnh báo card mạng down; rule này không bật mặc định để tránh cảnh báo trên các cổng không sử dụng.
+- **Thông báo:** Dashboard/âm thanh, Telegram, webhook tương thích Discord/Slack và SMTP.
+- **Lưu trữ cục bộ:** SQLite WAL, snapshot mới nhất, metrics độ phân giải cao và dữ liệu tổng hợp theo giờ. Giao diện dùng uPlot được đóng gói cùng ứng dụng, không cần CDN.
+
+## Yêu cầu
+
+- Windows Server/Windows 11 64-bit hoặc Ubuntu 22.04+ cho NOC Server.
+- Python 3.13.x 64-bit trên Windows; Python 3.10+ trên Ubuntu/Linux.
+- Git để clone mã nguồn.
+- Kết nối Internet trong lúc cài Python packages; khi chạy dashboard, frontend không cần truy cập CDN.
+
+## Cài đặt NOC Server
+
+### Cài NOC Server trên Windows
+
+Sau khi clone repository và mở PowerShell tại thư mục `noc-monitor`, chạy:
+
+```powershell
+powershell.exe -ExecutionPolicy Bypass -File .\WindowSetup\Server\setup.ps1
+```
+
+Script kiểm tra Python 3.13, tạo virtual environment `.venv`, cài các package, hỏi tạo Global Admin nếu chưa có, đăng ký task `NOC Monitor` cho tài khoản Windows hiện tại và khởi động server ẩn trên cổng `6969`. Mặc định server chỉ nhận kết nối trên máy cục bộ. Task tự chạy khi tài khoản đăng nhập và thử khởi động lại nếu server bị lỗi. Setup chỉ báo thành công sau khi `/api/health` trả HTTP 200.
+
+Khi chạy lần đầu, ứng dụng tự tạo database SQLite `data/noc.db`, schema, host `NOC Server (Local)` và các rule cảnh báo mặc định. Không cần cài hoặc cấu hình SQL Server/MySQL riêng.
+
+Khi cài bằng `setup.ps1`, lệnh sẽ hỏi username và password của Global Admin đầu tiên; password được lưu dưới dạng hash. Nếu server đã được cài nhưng chưa có tài khoản, chạy lệnh sau từ thư mục dự án:
+
+```powershell
+.\.venv\Scripts\python.exe -m noc.auth_cli bootstrap
+```
+
+Sau đó mở trang đăng nhập tại:
+
+```text
+http://127.0.0.1:6969/login
+```
+
+Quản lý task trong PowerShell:
+
+```powershell
+Get-ScheduledTask -TaskName "NOC Monitor"
+Start-ScheduledTask -TaskName "NOC Monitor"
+Stop-ScheduledTask -TaskName "NOC Monitor"
+```
+
+Output và lỗi server được ghi vào `data/noc-server.out.log` và `data/noc-server.err.log`. Task chỉ chạy sau khi tài khoản Windows đăng nhập; để dừng hẳn tự khởi động, xóa task bằng `Unregister-ScheduledTask -TaskName "NOC Monitor"`.
+
+### Cài NOC Server trên Ubuntu/Linux
+
+Ubuntu 22.04 trở lên được hỗ trợ. Từ thư mục source đã clone, chạy:
+
+```bash
+sudo bash ./LinuxSetup/Server/install_linux.sh
+```
+
+Script cài NOC Server vào `/opt/noc-monitor`, tạo virtualenv, hỏi tạo Global Admin, đăng ký systemd service `noc-monitor` và giữ dashboard trên cổng `6969`. Mặc định server chỉ bind vào localhost. Nếu cần cho agent hoặc operator trong LAN truy cập:
+
+```bash
+sudo bash ./LinuxSetup/Server/install_linux.sh --lan-access
+```
+
+Tùy chọn `--lan-access` bind server vào `0.0.0.0`; hãy giới hạn TCP 6969 bằng firewall của máy Linux. Xem log bằng:
+
+```bash
+sudo systemctl status noc-monitor
+sudo journalctl -u noc-monitor -f
+```
+
+### Cài thủ công
+
+Nếu muốn tự chạy từng bước trên Windows:
+
+```powershell
+py -3.13 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+pip install -r requirements.txt
+python -m noc.auth_cli bootstrap
+python run_server.py
+```
+
+Nếu PowerShell chặn kích hoạt virtual environment, chỉ cho phép script trong cửa sổ hiện tại rồi kích hoạt lại:
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\.venv\Scripts\Activate.ps1
+```
+
+Trên Ubuntu/Linux, dùng Python 3.10 trở lên:
+
+```bash
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+python -m noc.auth_cli bootstrap
+python run_server.py
+```
+
+## Truy cập NOC từ LAN
+
+Để cho operator hoặc agent trong LAN kết nối, chạy PowerShell bằng quyền Administrator và cài với tùy chọn LAN:
+
+```powershell
+powershell.exe -ExecutionPolicy Bypass -File .\WindowSetup\Server\setup.ps1 -LanAccess
+```
+
+Tùy chọn này bind server vào các interface mạng. Chỉ cho phép subnet tin cậy qua Windows Firewall:
+
+```powershell
+New-NetFirewallRule -DisplayName "NOC Monitor LAN" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 6969 -RemoteAddress LocalSubnet -Profile Domain,Private
+```
+
+Không đưa cổng 6969 trực tiếp ra Internet. Dùng HTTPS reverse proxy khi cần truy cập từ mạng không tin cậy.
+
+Có thể chạy nền bằng Task Scheduler hoặc NSSM. Với NSSM, chọn `.venv\Scripts\python.exe`, đối số `run_server.py` và thư mục khởi động là thư mục repository. Không bật Uvicorn reload trên server production.
+
+Các biến môi trường chính:
+
+| Biến | Mặc định | Mục đích |
+| --- | --- | --- |
+| `NOC_HOST` | `127.0.0.1` | Địa chỉ bind; bộ cài Windows `-LanAccess` hoặc Linux `--lan-access` dùng `0.0.0.0` |
+| `NOC_PORT` | `6969` | Cổng dashboard/API |
+| `NOC_SESSION_TTL_SEC` | `28800` | Thời hạn session (900–86400 giây) |
+| `NOC_COOKIE_SECURE` | `0` | Đặt `1` khi dashboard được phục vụ qua HTTPS |
+| `NOC_DATA_DIR` | `./data` | Thư mục database |
+| `NOC_POLL_INTERVAL_SEC` | `15` | Chu kỳ poll ban đầu của local host |
+| `NOC_TIMEOUT_FACTOR` | `3` | Hệ số xác định host stale/offline |
+| `NOC_RAW_RETENTION_DAYS` | `7` | Số ngày giữ metrics thô |
+| `NOC_HOURLY_RETENTION_DAYS` | `365` | Số ngày giữ dữ liệu tổng hợp theo giờ |
+| `NOC_MAX_CONCURRENT_POLLS` | `32` | Số poll đồng thời tối đa |
+
+## Database và tự động khởi tạo
+
+NOC Monitor V1.0.2 dùng **SQLite** qua `aiosqlite`, không dùng Microsoft SQL Server hay MySQL. Database mặc định là `data/noc.db`. Khi server khởi động, ứng dụng tự tạo thư mục, file database, bảng, host local và các rule mặc định nếu chưa có; không cần tạo database, user hay password riêng.
+
+Để lưu database ở nơi khác, đặt `NOC_DATA_DIR` trước khi chạy server:
+
+```powershell
+$env:NOC_DATA_DIR = "D:\NOC\data"
+$env:NOC_PORT = "6969"
+.\.venv\Scripts\python.exe run_server.py
+```
+
+Lệnh `setup.ps1` dùng `data/` mặc định và tự khởi tạo SQLite khi server chạy lần đầu.
+
+## Thêm máy chủ và thiết bị
+
+Trong Wallboard chọn **Add host** hoặc vào **Configuration**.
+
+- **Local:** máy đang chạy NOC Server; dịch vụ cần theo dõi, TCP port, URL và Event Log channels có thể cấu hình.
+- **Agent:** tạo host trong dashboard, lấy token và lệnh chạy, sau đó cấu hình agent Push hoặc Pull.
+- **SNMP:** nhập địa chỉ thiết bị, phiên bản, thông tin truy cập và OID profile phù hợp. Chọn profile theo loại thiết bị và firmware.
+- **Ping / HTTP:** cấu hình ICMP, TCP ports, HTTP URLs, mã trạng thái mong đợi và chuỗi nội dung cần có.
+
+SNMP v1/v2c dùng client BER tích hợp; SNMPv3 dùng PySNMP. Chỉ số CPU vendor phụ thuộc firmware/OID của thiết bị. Với SNMP Windows, CPU và Windows Services/Event Log nên thu thập qua agent vì Windows SNMP Service thường không cung cấp `hrProcessorLoad`.
+
+### Agent cho máy được giám sát (cài riêng)
+
+Agent không được cài trên NOC Server. Tải gói **NOC Monitor Agent** riêng trong GitHub Releases và làm theo hướng dẫn Windows/Ubuntu tại [`agent/README.md`](agent/README.md). Agent Push chỉ cần kết nối đi ra tới NOC; không cần mở cổng inbound trên máy được giám sát.
+
+## Cảnh báo và thông báo
+
+Các rule mặc định theo dõi host offline, CPU, RAM, disk, ping latency/loss, Windows Service dừng, chứng chỉ TLS sắp hết hạn và reboot. Có thể thêm rule từ metric catalog. Để cảnh báo khi HTTP status hoặc body check thất bại, chọn metric `http.check_ok` và ngưỡng `0`.
+
+Incident đi qua các trạng thái `OPEN` → `ACKNOWLEDGED` → `RESOLVED`. Rule bỏ qua metric không có dữ liệu; maintenance mode vẫn lưu metrics nhưng tạm dừng đánh giá cảnh báo.
+
+Các kênh thông báo hỗ trợ Telegram, webhook, SMTP và âm thanh trên dashboard. Trình duyệt chỉ phát âm thanh sau khi operator bấm **Bật âm thanh cảnh báo**.
+
+## Bảo mật và vận hành
+
+- Dashboard yêu cầu đăng nhập. `Global Admin` quản lý mọi tài khoản; `Admin` quản lý Operator/Viewer; `Operator` xem số liệu, poll host, bật maintenance và xử lý incident; `Viewer` chỉ xem. Phân quyền được kiểm tra ở backend API.
+- Cookie phiên dùng `HttpOnly`, `SameSite=Strict`, thời hạn mặc định 8 giờ; thao tác ghi yêu cầu CSRF token. Khi truy cập qua reverse proxy HTTPS, đặt `NOC_COOKIE_SECURE=1`.
+- Không đưa TCP 6969 trực tiếp ra Internet. Khi cần truy cập từ xa, dùng HTTPS reverse proxy và giới hạn mạng operator tin cậy.
+- Giới hạn ACL của thư mục `data/` cho service account, SYSTEM và Administrators. API không trả config thô và che các secret trong cấu hình.
+- Dùng token riêng cho từng agent; không đưa token, community SNMP hay mật khẩu vào Git.
+- Theo dõi log service và sao lưu database theo quy trình vận hành của Windows Server.
+
+## Kiểm tra
+
+```powershell
+python -m pytest tests/ -v
+python run_agent.py --once --push-url "http://127.0.0.1:6969/api/agent/push" --token YOUR_AGENT_TOKEN
+```
+
+Với thiết bị SNMP thật, dùng **Test SNMP** và xác minh profile/OID trước khi dựa vào số liệu để vận hành. OID vendor thay đổi theo sản phẩm và firmware.
+
+## API chính
+
+- `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`, `POST /api/auth/change-password`
+- `GET/POST /api/auth/users`, `PUT /api/auth/users/{id}` (chỉ cấp vai trò thấp hơn hoặc bằng cấp quản trị của caller)
+- `GET/POST /api/hosts`, `PUT/DELETE /api/hosts/{id}`
+- `POST /api/hosts/{id}/poll`, `/maintenance`, `/test-snmp`
+- `GET /api/snapshots`, `GET /api/metrics/{host_id}?range=1h|6h|24h|7d|30d`
+- `GET/POST /api/rules`, `PUT/DELETE /api/rules/{id}`
+- `GET /api/incidents`, `POST /api/incidents/{id}/ack|resolve`
+- `GET/PUT/DELETE /api/channels`, `POST /api/channels/{id}/test`
+- `POST /api/agent/push` với header `X-Agent-Token`
+- WebSocket `/ws/live`
++
+
+## Cập nhật NOC Server và Agent
+
+### Windows Server
+
+1. Mở PowerShell bằng Administrator và đi tới thư mục source.
+2. Sao lưu database và dừng task:
+
+~~~powershell
+cd E:\Codex\Monitor
+New-Item -ItemType Directory -Force .\backup | Out-Null
+Copy-Item .\data\noc.db .\backup\noc.db-$(Get-Date -Format yyyyMMdd-HHmmss)
+Stop-ScheduledTask -TaskName "NOC Monitor" -ErrorAction SilentlyContinue
+~~~
+
+3. Lấy source mới:
+
+~~~powershell
+git fetch --tags origin
+git status
+git pull --ff-only origin main
+~~~
+
+Nếu git status có thay đổi local, hãy sao lưu hoặc commit trước. Không dùng git reset --hard nếu chưa chắc chắn.
+
+4. Chạy lại bộ cài. Dùng -LanAccess nếu NOC Server phục vụ Agent trong LAN:
+
+~~~powershell
+powershell.exe -ExecutionPolicy Bypass -File .\WindowSetup\Server\setup.ps1 -LanAccess
+~~~
+
+Nếu chỉ dùng localhost, bỏ -LanAccess. Installer cập nhật virtualenv, packages và Scheduled Task; database và Global Admin được giữ lại.
+
+5. Kiểm tra:
+
+~~~powershell
+Get-ScheduledTask -TaskName "NOC Monitor"
+Test-NetConnection 127.0.0.1 -Port 6969
+Invoke-WebRequest http://127.0.0.1:6969/api/health
+Get-Content .\data\noc-server.err.log -Tail 50
+~~~
+
+### Ubuntu/Linux Server
+
+1. Sao lưu database, file môi trường và dừng service:
+
+~~~bash
+sudo mkdir -p /var/backups/noc-monitor
+sudo cp /opt/noc-monitor/data/noc.db /var/backups/noc-monitor/noc.db.$(date +%Y%m%d-%H%M%S)
+sudo cp /etc/noc-monitor.env /var/backups/noc-monitor/noc-monitor.env.$(date +%Y%m%d-%H%M%S)
+sudo systemctl stop noc-monitor
+~~~
+
+2. Trong thư mục source đã clone, lấy phiên bản mới:
+
+~~~bash
+cd /duong-dan/noc-monitor
+git fetch --tags origin
+git status
+git pull --ff-only origin main
+~~~
+
+Nếu git status có thay đổi local, hãy sao lưu hoặc commit trước. Không dùng git reset --hard nếu chưa chắc chắn.
+
+3. Chạy lại installer:
+
+~~~bash
+sudo bash ./LinuxSetup/Server/install_linux.sh --lan-access
+~~~
+
+Bỏ --lan-access nếu chỉ dùng localhost. Installer cập nhật source vào /opt/noc-monitor, virtualenv, packages và systemd unit; database và Global Admin được giữ lại.
+
+4. Kiểm tra:
+
+~~~bash
+sudo systemctl status noc-monitor --no-pager
+sudo systemctl is-enabled noc-monitor
+sudo ss -ltnp | grep ':6969'
+curl http://127.0.0.1:6969/api/health
+sudo journalctl -u noc-monitor -n 100 --no-pager
+~~~
+
+### Cập nhật Agent
+
+- Windows: tải ZIP Agent phiên bản mới, giải nén vào thư mục mới, chạy install_windows.ps1 bằng PowerShell Administrator, nhập lại Push URL và token, rồi kiểm tra task NOC Monitor Agent.
+- Ubuntu/Linux: tải ZIP Agent phiên bản mới, giải nén, chạy install_linux.sh với Push URL, token hiện tại và interval, rồi kiểm tra service noc-agent.
+- Không đổi Agent token nếu host cũ vẫn được sử dụng.
+- Agent chỉ cần kết nối outbound tới NOC Server; không mở inbound port.

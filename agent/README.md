@@ -1,1 +1,84 @@
-# NOC Monitor Agent\n\nAgent gửi CPU, RAM, disk, network và thông tin hệ điều hành về NOC Server bằng kết nối Push. Agent không mở cổng inbound.\n\n## 1. Chuẩn bị trên NOC Server\n\n1. Đăng nhập dashboard.\n2. Chọn Add host hoặc Configuration.\n3. Chọn Remote agent và chế độ Push.\n4. Lưu host và sao chép Agent token.\n5. Bật LAN access trên NOC Server.\n\nPush URL:\n\n~~~text\nhttp://IP-NOC-SERVER:6969/api/agent/push\n~~~\n\nDùng IP LAN của NOC Server. 127.0.0.1 chỉ đúng khi Agent chạy cùng máy.\n\n## 2. Ubuntu/Linux\n\n### Từ source\n\n~~~bash\ngit clone https://github.com/thanhhuyit3020/noc-monitor.git\ncd noc-monitor\nsudo bash ./LinuxSetup/Agent/install_linux.sh\n~~~\n\n### Từ ZIP Agent\n\nTải ZIP từ GitHub Releases, giải nén rồi chạy:\n\n~~~bash\nsudo bash ./install_linux.sh \\n  --push-url http://IP-NOC-SERVER:6969/api/agent/push \\n  --token YOUR_AGENT_TOKEN \\n  --interval 15\n~~~\n\nAgent được cài vào /opt/noc-agent.\n\nKiểm tra:\n\n~~~bash\nsudo systemctl status noc-agent --no-pager\nsudo journalctl -u noc-agent -f\n~~~\n\n## 3. Windows\n\n1. Cài Python 3.10+ cho all users.\n2. Giải nén ZIP vào ví dụ C:\NOC-Agent.\n3. Mở PowerShell Administrator.\n4. Chạy:\n\n~~~powershell\ncd C:\NOC-Agent\npowershell.exe -ExecutionPolicy Bypass -File .\install_windows.ps1\n~~~\n\nNhập Push URL và token. Agent được cài vào C:\ProgramData\NOC-Agent và chạy bằng Scheduled Task NOC Monitor Agent.\n\nKiểm tra:\n\n~~~powershell\nGet-ScheduledTask -TaskName "NOC Monitor Agent"\nStart-ScheduledTask -TaskName "NOC Monitor Agent"\nTest-NetConnection IP-NOC-SERVER -Port 6969\n~~~\n\n+\n\n## 4. Cập nhật Agent\n\n### Windows\n\n1. Tải ZIP Agent phiên bản mới từ GitHub Releases.\n2. Giải nén vào thư mục mới, ví dụ C:\NOC-Agent-New.\n3. Mở PowerShell bằng Administrator.\n4. Chạy:\n\n~~~powershell\ncd C:\NOC-Agent-New\npowershell.exe -ExecutionPolicy Bypass -File .\install_windows.ps1\n~~~\n\nNhập lại Push URL và token hiện tại. Installer cập nhật C:\ProgramData\NOC-Agent, gửi test snapshot và đăng ký lại Scheduled Task NOC Monitor Agent.\n\nKiểm tra:\n\n~~~powershell\nGet-ScheduledTask -TaskName "NOC Monitor Agent"\nTest-NetConnection IP-NOC-SERVER -Port 6969\n~~~\n\n### Ubuntu/Linux\n\n1. Tải ZIP Agent phiên bản mới và giải nén.\n2. Chạy installer với Push URL và token hiện tại:\n\n~~~bash\nsudo bash ./install_linux.sh \\n  --push-url http://IP-NOC-SERVER:6969/api/agent/push \\n  --token YOUR_AGENT_TOKEN \\n  --interval 15\n~~~\n\nInstaller cập nhật /opt/noc-agent, gửi test snapshot và khởi động lại service noc-agent.\n\n~~~bash\nsudo systemctl status noc-agent --no-pager\nsudo journalctl -u noc-agent -n 100 --no-pager\n~~~\n\nKhông đổi Agent token nếu host cũ vẫn được sử dụng. Agent chỉ cần outbound tới NOC Server.\n\n
+# NOC Monitor Agent
+
+This is the optional remote-host package. It is separate from the NOC Server installer and can be installed on Windows or Linux. The agent uses Push: it makes outbound HTTPS/HTTP requests to the NOC server and does not open a listening port.
+
+Download `noc-monitor-agent-<version>.zip` from the [GitHub Releases](https://github.com/thanhhuyit3020/noc-monitor/releases) page. On the NOC dashboard, add a **Remote agent** host in **Push** mode and copy its token. Use the NOC server's LAN address in the push URL; `127.0.0.1` only works when the agent runs on the NOC server itself.
+
+The NOC Server must be configured to accept LAN connections before a remote agent can report. The default server setup binds to localhost. Install the NOC Server with `-LanAccess` on Windows or `--lan-access` on Ubuntu, then allow TCP 6969 from the trusted LAN in Windows Firewall or UFW. Use HTTPS when traffic crosses an untrusted network.
+
+## Ubuntu
+
+Ubuntu 22.04 or newer provides Python 3.10+. From a source checkout, run:
+
+```bash
+sudo bash ./LinuxSetup/Agent/install_linux.sh
+```
+
+From the extracted standalone agent ZIP, run `sudo bash ./install_linux.sh` because the package is flattened for distribution. The installer asks for the NOC push URL and host token, installs the agent into `/opt/noc-agent`, sends one test snapshot, and enables the `noc-agent` systemd service. For unattended installation from either layout:
+
+```bash
+sudo bash ./install_linux.sh \
+  --push-url https://noc.example.com/api/agent/push \
+  --token PASTE_HOST_TOKEN_HERE \
+  --interval 15
+```
+
+The installer writes the protected token file `/etc/noc-agent.env` and installs the included systemd unit:
+
+```bash
+sudo systemctl status noc-agent
+sudo journalctl -u noc-agent -f
+```
+
+## Windows
+
+Install Python 3.10+ for all users. From a source checkout, open PowerShell as Administrator at the repository root and run:
+
+```powershell
+powershell.exe -ExecutionPolicy Bypass -File .\WindowSetup\Agent\install_windows.ps1
+```
+
+From the extracted standalone agent ZIP, run `powershell.exe -ExecutionPolicy Bypass -File .\install_windows.ps1` in the extracted folder.
+
+The installer prompts for the NOC push URL and host token, creates an isolated virtual environment, sends a test sample, and registers a startup task named **NOC Monitor Agent**. Its token file is readable only by SYSTEM and local Administrators. Check the host status on the NOC dashboard and Task Scheduler if it does not report.
+
+Push mode needs outbound access from the monitored host to the NOC server on TCP 6969 (or the configured HTTPS port). Do not open inbound TCP 9108 on the agent host; that port is only used for the optional Pull mode.
++
+
+## Cập nhật Agent
+
+### Windows
+
+Tải ZIP Agent mới, giải nén vào thư mục mới, mở PowerShell Administrator rồi chạy:
+
+~~~powershell
+cd C:\NOC-Agent-New
+powershell.exe -ExecutionPolicy Bypass -File .\install_windows.ps1
+~~~
+
+Nhập lại Push URL và token hiện tại. Installer cập nhật C:\ProgramData\NOC-Agent, gửi test snapshot và đăng ký lại task NOC Monitor Agent.
+
+~~~powershell
+Get-ScheduledTask -TaskName "NOC Monitor Agent"
+Test-NetConnection IP-NOC-SERVER -Port 6969
+~~~
+
+### Ubuntu/Linux
+
+Tải và giải nén ZIP Agent mới, sau đó chạy:
+
+~~~bash
+sudo bash ./install_linux.sh \
+  --push-url http://IP-NOC-SERVER:6969/api/agent/push \
+  --token YOUR_AGENT_TOKEN \
+  --interval 15
+~~~
+
+Installer cập nhật /opt/noc-agent, gửi test snapshot và khởi động lại service noc-agent.
+
+~~~bash
+sudo systemctl status noc-agent --no-pager
+sudo journalctl -u noc-agent -n 100 --no-pager
+~~~
+
+Giữ token hiện tại khi cập nhật host cũ. Agent chỉ cần kết nối outbound tới NOC Server.
