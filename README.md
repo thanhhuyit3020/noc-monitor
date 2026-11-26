@@ -212,6 +212,58 @@ Với thiết bị SNMP thật, dùng **Test SNMP** và xác minh profile/OID tr
 - WebSocket `/ws/live`
 +
 
+## Bắt đầu từ GitHub
+
+Trên máy Windows mở PowerShell, trên Ubuntu/Linux mở Terminal. Chạy:
+
+~~~bash
+git clone https://github.com/thanhhuyit3020/noc-monitor.git
+cd noc-monitor
+git status
+~~~
+
+Nếu lệnh clone thành công, thư mục phải có LinuxSetup, WindowSetup, DockerSetup, agent và noc. Từ đây chọn một cách chạy NOC Server: bộ cài Windows, bộ cài Ubuntu hoặc Docker.
+
+## Cài NOC Server bằng Docker
+
+Docker là cách chạy NOC Server nhanh trên Windows hoặc Ubuntu/Linux. Cần Docker Engine 24+ và Docker Compose v2.
+
+Hướng dẫn đầy đủ nằm tại DockerSetup/README.md. Các bước nhanh:
+
+~~~bash
+cp DockerSetup/.env.example DockerSetup/.env
+docker compose -f DockerSetup/docker-compose.yml --env-file DockerSetup/.env up -d --build
+docker compose -f DockerSetup/docker-compose.yml --env-file DockerSetup/.env ps
+curl http://127.0.0.1:6969/api/health
+~~~
+
+Trên PowerShell, tạo file môi trường bằng:
+
+~~~powershell
+Copy-Item DockerSetup\.env.example DockerSetup\.env
+docker compose -f DockerSetup/docker-compose.yml --env-file DockerSetup/.env up -d --build
+docker compose -f DockerSetup/docker-compose.yml --env-file DockerSetup/.env ps
+Invoke-WebRequest http://127.0.0.1:6969/api/health
+~~~
+
+Tạo Global Admin lần đầu:
+
+~~~bash
+docker compose -f DockerSetup/docker-compose.yml --env-file DockerSetup/.env exec noc-monitor python -m noc.auth_cli bootstrap
+~~~
+
+Mở dashboard tại http://IP-DOCKER-HOST:6969/login. Database nằm ở data/noc.db trên máy host và được giữ lại khi container được tạo lại.
+
+Để Agent trong LAN kết nối, dùng Push URL:
+
+~~~text
+http://IP-DOCKER-HOST:6969/api/agent/push
+~~~
+
+Cho phép TCP 6969 trên firewall của Docker host từ subnet tin cậy. Agent vẫn cài riêng bằng WindowSetup/Agent, LinuxSetup/Agent hoặc ZIP Agent.
+
++
+
 ## Cập nhật NOC Server và Agent
 
 ### Windows Server

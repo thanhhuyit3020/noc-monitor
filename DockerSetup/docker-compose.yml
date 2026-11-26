@@ -1,0 +1,26 @@
+services:
+  noc-monitor:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: noc-monitor:1.0.2
+    container_name: noc-monitor
+    restart: unless-stopped
+    ports:
+      - "${NOC_PORT:-6969}:6969"
+    environment:
+      NOC_HOST: 0.0.0.0
+      NOC_PORT: 6969
+      NOC_DATA_DIR: /app/data
+      NOC_SESSION_TTL_SEC: ${NOC_SESSION_TTL_SEC:-28800}
+      NOC_COOKIE_SECURE: ${NOC_COOKIE_SECURE:-0}
+      NOC_POLL_INTERVAL_SEC: ${NOC_POLL_INTERVAL_SEC:-15}
+    volumes:
+      - ../data:/app/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; raise SystemExit(0 if urlopen('http://127.0.0.1:6969/api/health', timeout=3).status == 200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+
