@@ -226,14 +226,14 @@ Nếu lệnh clone thành công, thư mục phải có LinuxSetup, WindowSetup, 
 
 ## Cài NOC Server bằng Docker
 
-Docker là cách chạy NOC Server nhanh trên Windows hoặc Ubuntu/Linux. Cần Docker Engine 24+ và Docker Compose v2.
+Docker là cách chạy NOC Server nhanh trên Windows hoặc Ubuntu/Linux. Cần Docker Engine 24+ và Docker Compose (lệnh docker-compose).
 
 Hướng dẫn đầy đủ nằm tại DockerSetup/README.md. Các bước nhanh:
 
 ~~~bash
 cp DockerSetup/.env.example DockerSetup/.env
-docker compose -f DockerSetup/docker-compose.yml --env-file DockerSetup/.env up -d --build
-docker compose -f DockerSetup/docker-compose.yml --env-file DockerSetup/.env ps
+docker-compose -f DockerSetup/docker-compose.yml --env-file DockerSetup/.env up -d --build
+docker-compose -f DockerSetup/docker-compose.yml --env-file DockerSetup/.env ps
 curl http://127.0.0.1:6969/api/health
 ~~~
 
@@ -241,15 +241,15 @@ Trên PowerShell, tạo file môi trường bằng:
 
 ~~~powershell
 Copy-Item DockerSetup\.env.example DockerSetup\.env
-docker compose -f DockerSetup/docker-compose.yml --env-file DockerSetup/.env up -d --build
-docker compose -f DockerSetup/docker-compose.yml --env-file DockerSetup/.env ps
+docker-compose -f DockerSetup/docker-compose.yml --env-file DockerSetup/.env up -d --build
+docker-compose -f DockerSetup/docker-compose.yml --env-file DockerSetup/.env ps
 Invoke-WebRequest http://127.0.0.1:6969/api/health
 ~~~
 
 Tạo Global Admin lần đầu:
 
 ~~~bash
-docker compose -f DockerSetup/docker-compose.yml --env-file DockerSetup/.env exec noc-monitor python -m noc.auth_cli bootstrap
+docker-compose -f DockerSetup/docker-compose.yml --env-file DockerSetup/.env exec noc-monitor python -m noc.auth_cli bootstrap
 ~~~
 
 Mở dashboard tại http://IP-DOCKER-HOST:6969/login. Database nằm ở data/noc.db trên máy host và được giữ lại khi container được tạo lại.

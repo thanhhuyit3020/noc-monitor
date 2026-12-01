@@ -1,107 +1,189 @@
-# Docker installation
+# Cài NOC Monitor bằng Docker
 
-Docker runs the NOC Server. Install the Agent separately on each Windows/Linux host that you want to monitor.
+Tài liệu này dành cho người mới. Bạn chỉ cần cài Docker, tải source và chạy Docker Compose.
 
-## Requirements
+Docker sẽ chạy NOC Server. Các máy Windows/Linux cần giám sát vẫn cài Agent riêng sau đó.
 
-- Docker Engine 24+ and Docker Compose v2.
-- Git.
-- TCP port 6969 available on the Docker host.
+## Bước 1: Cài Docker
 
-## Install from GitHub
+### Windows
 
-Clone the repository first:
+1. Tải và cài Docker Desktop: https://www.docker.com/products/docker-desktop/
+2. Mở Docker Desktop.
+3. Chờ đến khi Docker báo Engine running.
+
+### Ubuntu/Linux
+
+Cài Docker Engine và Docker Compose theo hướng dẫn chính thức:
+
+https://docs.docker.com/engine/install/ubuntu/
+
+Sau khi cài xong, kiểm tra:
+
+~~~bash
+docker --version
+docker-compose version
+~~~
+
+Nếu Ubuntu báo `permission denied` khi chạy Docker, dùng `sudo`:
+
+~~~bash
+sudo docker-compose version
+sudo docker ps
+~~~
+
+Muốn dùng Docker không cần `sudo`, chạy một lần:
+
+~~~bash
+sudo usermod -aG docker $USER
+~~~
+
+Sau đó đăng xuất Ubuntu và đăng nhập lại. Nếu chưa đăng nhập lại, tiếp tục thêm `sudo` trước các lệnh `docker-compose`.
+
+## Bước 2: Tải source từ GitHub
+
+Cài Git nếu máy chưa có, sau đó mở PowerShell trên Windows hoặc Terminal trên Ubuntu/Linux:
 
 ~~~bash
 git clone https://github.com/thanhhuyit3020/noc-monitor.git
 cd noc-monitor
 ~~~
 
-On Windows, run these commands in PowerShell. On Ubuntu/Linux, run them in a terminal. Verify the source:
+Bạn đang đứng đúng thư mục nếu thấy các thư mục DockerSetup, noc và agent.
 
-~~~bash
-git status
-docker --version
-docker compose version
-~~~
+## Bước 3: Khởi động NOC Monitor
 
-Create the Docker environment file.
-
-Ubuntu/Linux:
-
-~~~bash
-cp DockerSetup/.env.example DockerSetup/.env
-~~~
-
-PowerShell:
+### Windows PowerShell
 
 ~~~powershell
 Copy-Item DockerSetup\.env.example DockerSetup\.env
+docker-compose -f DockerSetup/docker-compose.yml --env-file DockerSetup/.env up -d --build
 ~~~
 
-Edit DockerSetup/.env if you need another host port. The default is 6969.
-
-## Start NOC Monitor
-
-Run from the repository root:
+### Ubuntu/Linux
 
 ~~~bash
-docker compose -f DockerSetup/docker-compose.yml --env-file DockerSetup/.env up -d --build
+cp DockerSetup/.env.example DockerSetup/.env
+docker-compose -f DockerSetup/docker-compose.yml --env-file DockerSetup/.env up -d --build
 ~~~
 
-Check the container and health endpoint:
+Lần đầu Docker sẽ tải image Python và cài các package. Có thể mất vài phút.
 
-~~~bash
-docker compose -f DockerSetup/docker-compose.yml --env-file DockerSetup/.env ps
-docker compose -f DockerSetup/docker-compose.yml --env-file DockerSetup/.env logs -f noc-monitor
-curl http://127.0.0.1:6969/api/health
-~~~
+## Bước 4: Mở giao diện
 
-Open the dashboard at http://DOCKER-HOST-IP:6969/login.
+Trên chính máy chạy Docker, mở trình duyệt:
 
-Create the first Global Admin account once:
+http://127.0.0.1:6969/login
 
-~~~bash
-docker compose -f DockerSetup/docker-compose.yml --env-file DockerSetup/.env exec noc-monitor python -m noc.auth_cli bootstrap
-~~~
-
-The command asks for the dashboard username and password. SQLite is stored in data/noc.db on the host through the mounted volume.
-
-## LAN access and Agent
-
-Docker publishes port 6969 on all host interfaces. Allow TCP 6969 only from the trusted LAN in the host firewall. Use the Docker host IP in the Agent Push URL:
+Nếu mở từ máy khác trong LAN, thay 127.0.0.1 bằng IP của máy chạy Docker:
 
 ~~~text
-http://DOCKER-HOST-IP:6969/api/agent/push
+http://IP-MAY-CHAY-DOCKER:6969/login
 ~~~
 
-Then install the Agent using WindowSetup/Agent/install_windows.ps1 or LinuxSetup/Agent/install_linux.sh, or use the standalone Agent ZIP from GitHub Releases.
+## Bước 5: Tạo tài khoản đăng nhập
 
-## Update
-
-Back up data/noc.db, pull the new source, rebuild the image and recreate the container:
+Chạy một lần trong thư mục noc-monitor:
 
 ~~~bash
-docker compose -f DockerSetup/docker-compose.yml --env-file DockerSetup/.env down
-git fetch --tags origin
-git pull --ff-only origin main
-docker compose -f DockerSetup/docker-compose.yml --env-file DockerSetup/.env up -d --build
+docker-compose -f DockerSetup/docker-compose.yml --env-file DockerSetup/.env exec noc-monitor python -m noc.auth_cli bootstrap
 ~~~
 
-The data/ volume is outside the container and is preserved. Run the health check after update:
+Nhập username và password khi chương trình hỏi. Đây là tài khoản đăng nhập dashboard.
+
+## Bước 6: Cho phép máy khác truy cập
+
+Nếu chỉ dùng trên máy chạy Docker, bỏ qua bước này.
+
+Nếu Agent hoặc người quản trị ở máy khác:
+
+1. Cho phép TCP 6969 trên firewall của máy chạy Docker.
+2. Chỉ cho phép mạng nội bộ tin cậy.
+3. Dùng địa chỉ sau làm Push URL cho Agent:
+
+~~~text
+http://IP-MAY-CHAY-DOCKER:6969/api/agent/push
+~~~
+
+Không dùng 127.0.0.1 trong Push URL khi Agent nằm trên máy khác.
+
+## Bước 7: Cài Agent cho máy cần giám sát
+
+Trên dashboard:
+
+1. Chọn Add host hoặc Configuration.
+2. Chọn Remote agent.
+3. Chọn chế độ Push.
+4. Lưu host và sao chép Agent token.
+
+Sau đó cài Agent:
+
+- Windows: dùng WindowSetup/Agent/install_windows.ps1.
+- Ubuntu/Linux: dùng LinuxSetup/Agent/install_linux.sh.
+- Hoặc tải ZIP Agent từ https://github.com/thanhhuyit3020/noc-monitor/releases.
+
+Nhập Push URL và Agent token khi bộ cài hỏi.
+
+## Kiểm tra nhanh
+
+Xem trạng thái container:
 
 ~~~bash
-docker compose -f DockerSetup/docker-compose.yml --env-file DockerSetup/.env ps
+docker-compose -f DockerSetup/docker-compose.yml --env-file DockerSetup/.env ps
+~~~
+
+Nếu trạng thái là Up hoặc running, mở dashboard để đăng nhập.
+
+Kiểm tra NOC Server:
+
+~~~bash
 curl http://127.0.0.1:6969/api/health
 ~~~
 
-## Stop
+Trên PowerShell, dùng:
 
-Stop the service while keeping the database:
-
-~~~bash
-docker compose -f DockerSetup/docker-compose.yml --env-file DockerSetup/.env down
+~~~powershell
+Invoke-WebRequest http://127.0.0.1:6969/api/health
 ~~~
 
-Do not delete the repository data/ directory unless you intend to remove the SQLite database and monitoring history.
+Xem log khi có lỗi:
+
+~~~bash
+docker-compose -f DockerSetup/docker-compose.yml --env-file DockerSetup/.env logs --tail 100
+~~~
+
+## Dừng và chạy lại
+
+Dừng NOC Monitor:
+
+~~~bash
+docker-compose -f DockerSetup/docker-compose.yml --env-file DockerSetup/.env down
+~~~
+
+Chạy lại:
+
+~~~bash
+docker-compose -f DockerSetup/docker-compose.yml --env-file DockerSetup/.env up -d
+~~~
+
+Database được lưu trong thư mục data của source. Không xóa thư mục này nếu muốn giữ lịch sử giám sát.
+
+## Cập nhật phiên bản
+
+Trước khi cập nhật, nên sao lưu thư mục data.
+
+~~~bash
+git pull --ff-only origin main
+docker-compose -f DockerSetup/docker-compose.yml --env-file DockerSetup/.env up -d --build
+~~~
+
+Sau đó mở lại:
+
+http://127.0.0.1:6969/login
+
+Nếu gặp lỗi, xem log bằng lệnh:
+
+~~~bash
+docker-compose -f DockerSetup/docker-compose.yml --env-file DockerSetup/.env logs --tail 100
+~~~
 
