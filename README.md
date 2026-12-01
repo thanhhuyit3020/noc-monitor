@@ -1,6 +1,6 @@
-# NOC Monitor V1.0.2
+# NOC Monitor V1.0.3
 
-> **Mô tả GitHub:** NOC Monitor V1.0.2: Nền tảng NOC giám sát máy chủ và thiết bị mạng qua Agent, SNMP, ICMP, TCP, HTTP; dashboard thời gian thực và cảnh báo đa kênh trên Windows Server hoặc Ubuntu.
+> **Mô tả GitHub:** NOC Monitor V1.0.3: Nền tảng NOC giám sát máy chủ và thiết bị mạng qua Agent, SNMP, ICMP, TCP, HTTP; dashboard thời gian thực và cảnh báo đa kênh trên Windows Server hoặc Ubuntu.
 
 NOC Monitor là phần mềm giám sát tập trung gọn nhẹ theo mô hình Zabbix/PRTG. Máy chủ NOC thu thập số liệu, lưu lịch sử trong SQLite và hiển thị trạng thái hệ thống trên dashboard web. Có thể giám sát máy chủ Windows/Linux và thiết bị mạng mà không cần cài agent, hoặc cài agent nhẹ để lấy thêm chỉ số chuyên sâu.
 
@@ -145,7 +145,7 @@ Các biến môi trường chính:
 
 ## Database và tự động khởi tạo
 
-NOC Monitor V1.0.2 dùng **SQLite** qua `aiosqlite`, không dùng Microsoft SQL Server hay MySQL. Database mặc định là `data/noc.db`. Khi server khởi động, ứng dụng tự tạo thư mục, file database, bảng, host local và các rule mặc định nếu chưa có; không cần tạo database, user hay password riêng.
+NOC Monitor V1.0.3 dùng **SQLite** qua `aiosqlite`, không dùng Microsoft SQL Server hay MySQL. Database mặc định là `data/noc.db`. Khi server khởi động, ứng dụng tự tạo thư mục, file database, bảng, host local và các rule mặc định nếu chưa có; không cần tạo database, user hay password riêng.
 
 Để lưu database ở nơi khác, đặt `NOC_DATA_DIR` trước khi chạy server:
 

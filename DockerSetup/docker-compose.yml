@@ -3,7 +3,7 @@ services:
     build:
       context: ..
       dockerfile: Dockerfile
-    image: noc-monitor:1.0.2
+    image: noc-monitor:1.0.3
     container_name: noc-monitor
     restart: unless-stopped
     ports:

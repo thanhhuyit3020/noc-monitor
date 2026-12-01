@@ -3,14 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark">
+  <meta name="color-scheme" content="dark light">
   <title>Sign in · NOC Monitor</title>
-  <link rel="stylesheet" href="/static/css/noc.css?v=6">
+  <link rel="stylesheet" href="/static/css/noc.css?v=8">
+  <script src="/static/js/theme.js?v=1" defer></script>
 </head>
 <body class="login-page">
   <main class="login-card">
     <a class="brand login-brand" href="/login"><span class="brand-mark">N</span><span><strong>NOC</strong><small>CONTROL ROOM</small></span></a>
     <div class="login-language-switcher" role="group" aria-label="Language" data-i18n-aria-label="language"><button class="button secondary language-button" id="lang-vi" type="button" aria-pressed="true">VI</button><button class="button secondary language-button" id="lang-en" type="button" aria-pressed="false">EN</button></div>
+    <button class="button secondary theme-toggle login-theme-toggle" type="button" aria-pressed="false">☀ Sáng</button>
     <p class="eyebrow" data-i18n="networkOperations">NETWORK OPERATIONS</p>
     <h1 data-i18n="loginTitle">Sign in to NOC Monitor</h1>
     <p class="subheading" data-i18n="loginSubtitle">Use your NOC account to open the monitoring dashboard.</p>
